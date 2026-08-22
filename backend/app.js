@@ -1,4 +1,5 @@
 /* eslint-disable no-undef */
+require("dotenv").config();
 const express = require("express");
 const bodyParser = require("body-parser");
 const session = require("express-session");
@@ -6,17 +7,18 @@ const bcrypt = require("bcrypt");
 const dayjs = require('dayjs');
 const cors = require("cors");
 const { Pool } = require("pg");
+const rateLimit = require("express-rate-limit");
 
 const app = express();
-const port = 4000;
+const port = process.env.PORT || 4000;
 
 // PostgreSQL connection
 const pool = new Pool({
-  user: "test",
-  host: "localhost",   
-  database: "project",
-  password: "test",
-  port: 5432,
+  user: process.env.DB_USER || "test",
+  host: process.env.DB_HOST || "localhost",
+  database: process.env.DB_NAME || "project",
+  password: process.env.DB_PASSWORD || "test",
+  port: process.env.DB_PORT || 5432,
 });
 
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -24,19 +26,40 @@ app.use(express.json());
 
 app.use(
   cors({
-    origin: "http://localhost:3000",
+    origin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
     credentials: true,
   })
 );
 
 app.use(
   session({
-    secret: "your_secret_key",
+    secret: process.env.SESSION_SECRET || "your_secret_key",
     resave: false,
     saveUninitialized: true,
     cookie: { httpOnly: true, maxAge: 1000 * 60 * 60 * 24 }, // 1 day
   })
 );
+
+// General API rate limiter: caps how fast any one client can hit the API,
+// so a runaway script or scraper can't hammer the DB pool.
+app.use(
+  "/api",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
+
+// Tighter limiter for auth endpoints to slow down credential-stuffing/brute force.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many attempts, please try again later." },
+});
 
 // Middleware to check if user is authenticated
 // eslint-disable-next-line no-unused-vars
@@ -53,7 +76,7 @@ app.listen(port, () => {
   console.log(`Server running at http://localhost:${port}`);
 });
 
-app.post("/register", async (req, res) => {
+app.post("/register", authLimiter, async (req, res) => {
   const { username, email, password } = req.body;
 
   try {
@@ -96,7 +119,7 @@ app.post("/register", async (req, res) => {
 
 
 // LOGIN
-app.post("/login", async (req, res) => {
+app.post("/login", authLimiter, async (req, res) => {
   const { email, password } = req.body;
 
   try {

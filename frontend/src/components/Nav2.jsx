@@ -4,8 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import "../css/Nav2.css";
 import { FiBell } from "react-icons/fi";
 import { BsWallet2 } from "react-icons/bs";
-import { HiOutlineClipboardList } from "react-icons/hi"; 
-import { FaChevronDown } from "react-icons/fa";
+import { HiOutlineClipboardList } from "react-icons/hi";
 import logo from "./Logo.png";
 import { apiUrl } from "../config/config";
 

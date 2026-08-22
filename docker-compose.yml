@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: project
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Mounted with numeric prefixes so Postgres's init scripts run in the
+      # order schema -> seed data -> holdings (it runs *.sql alphabetically).
+      # Uses backend/DDL.sql, not the root DDL.sql: the root file is a stale
+      # schema draft that no longer matches app.js's queries (it's missing
+      # `holdings`, `personal_information`, `stocks.count`, etc.) — see README.
+      - ./backend/DDL.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./backend/data.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
+      - ./backend/insert_holdings.sql:/docker-entrypoint-initdb.d/03-holdings.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d project"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      DB_USER: test
+      DB_PASSWORD: test
+      DB_HOST: db
+      DB_NAME: project
+      DB_PORT: 5432
+      SESSION_SECRET: change_me_to_a_long_random_string
+      FRONTEND_ORIGIN: http://localhost:3000
+    ports:
+      - "4000:4000"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  db-data:
